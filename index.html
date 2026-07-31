@@ -1,0 +1,3120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>SHIKAKU · LAND PARTITION SURVEY</title>
+    <style>
+      :root {
+        --paper: #1b1813;
+        --paper-2: #211d16;
+        --ink: #d9d2c2;
+        --ink-2: rgba(217, 210, 194, 0.62);
+        --ink-3: rgba(217, 210, 194, 0.38);
+        --faint: rgba(217, 210, 194, 0.16);
+        --gridline: rgba(217, 210, 194, 0.055);
+        --gridline-2: rgba(217, 210, 194, 0.09);
+        --accent: #e9a83d;
+        --accent-dim: rgba(233, 168, 61, 0.5);
+        --red: #c96a4f;
+        --red-dim: rgba(201, 106, 79, 0.55);
+        --mono:
+          ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas,
+          "DejaVu Sans Mono", monospace;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        font-family: var(--mono);
+        color: var(--ink);
+        background-color: var(--paper);
+        background-image:
+          linear-gradient(var(--gridline-2) 1px, transparent 1px),
+          linear-gradient(90deg, var(--gridline-2) 1px, transparent 1px),
+          linear-gradient(var(--gridline) 1px, transparent 1px),
+          linear-gradient(90deg, var(--gridline) 1px, transparent 1px);
+        background-size:
+          120px 120px,
+          120px 120px,
+          24px 24px,
+          24px 24px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        -webkit-font-smoothing: antialiased;
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 60;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+        opacity: 0.032;
+        mix-blend-mode: overlay;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: none;
+        cursor: pointer;
+      }
+      input {
+        font: inherit;
+        color: var(--ink);
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--faint);
+        outline: none;
+        padding: 2px 0;
+      }
+      input:focus {
+        border-bottom-color: var(--accent);
+      }
+      ::selection {
+        background: var(--accent-dim);
+        color: var(--paper);
+      }
+
+      /* ---- stage ---- */
+      #stage {
+        position: relative;
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      #board {
+        width: min(94vw, 88vh);
+        height: min(94vw, 88vh);
+        max-width: 1000px;
+        max-height: 1000px;
+        touch-action: none;
+        outline: none;
+        display: block;
+      }
+      #board:focus-visible {
+        outline: 1px dashed var(--accent-dim);
+        outline-offset: 6px;
+      }
+      @media (min-width: 761px) {
+        /* keep the drawing clear of the title block */
+        #stage {
+          padding-right: 352px;
+        }
+        #board {
+          width: min(calc(100vw - 400px), 88vh);
+          height: min(calc(100vw - 400px), 88vh);
+        }
+      }
+
+      /* ---- svg drawing ---- */
+      .gridline {
+        stroke: var(--faint);
+        stroke-width: 0.6;
+      }
+      .gridborder {
+        fill: none;
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+      }
+      .clue {
+        fill: var(--ink);
+        font-family: var(--mono);
+        text-anchor: middle;
+        letter-spacing: 0.02em;
+      }
+      .clue.dimmed {
+        fill-opacity: 0.32;
+      }
+      .tick {
+        stroke: var(--accent);
+        stroke-width: 2.2;
+        fill: none;
+        stroke-linecap: round;
+        opacity: 0.9;
+      }
+      .plot .fill {
+        stroke: none;
+      }
+      .plot .outline {
+        fill: none;
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+      }
+      .plot.err .outline {
+        stroke: var(--red-dim);
+      }
+      .plot.sel .outline {
+        stroke: var(--accent);
+        stroke-width: 1.8;
+      }
+      .plot .del {
+        cursor: pointer;
+      }
+      .plot .del circle {
+        fill: var(--paper);
+        stroke: var(--faint);
+      }
+      .plot .del path {
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+        stroke-linecap: round;
+      }
+      .plot .del:hover path {
+        stroke: var(--red);
+      }
+      .plot .handle {
+        stroke: var(--accent);
+        stroke-width: 1.2;
+        opacity: 0.7;
+      }
+      .plot.drawn .outline {
+        stroke-dasharray: var(--peri);
+        stroke-dashoffset: var(--peri);
+        animation: penstroke 0.22s ease-out forwards;
+      }
+      .plot.drawn .fill {
+        opacity: 0;
+        animation: inkin 0.3s ease-out 0.16s forwards;
+      }
+      @keyframes penstroke {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes inkin {
+        to {
+          opacity: 1;
+        }
+      }
+      .preview {
+        fill: none;
+        stroke: var(--ink-2);
+        stroke-width: 1.4;
+        stroke-dasharray: 6 4;
+      }
+      .preview.ok {
+        stroke: var(--accent);
+      }
+      .preview.bad {
+        stroke: var(--red);
+      }
+      .previewfill {
+        stroke: none;
+        fill: var(--ink);
+        fill-opacity: 0.04;
+      }
+      .previewfill.ok {
+        fill: var(--accent);
+        fill-opacity: 0.06;
+      }
+      .previewfill.bad {
+        fill: var(--red);
+        fill-opacity: 0.07;
+      }
+      .dimline {
+        stroke: var(--ink-3);
+        stroke-width: 0.8;
+      }
+      .dimline.ok {
+        stroke: var(--accent-dim);
+      }
+      .dimline.bad {
+        stroke: var(--red-dim);
+      }
+      .cursorbox {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 1.4;
+        stroke-dasharray: 3 3;
+      }
+      .crosshair {
+        stroke: var(--accent);
+        stroke-width: 0.6;
+        opacity: 0.22;
+      }
+      .plot.flagged .outline {
+        stroke: var(--red);
+        stroke-width: 1.8;
+        stroke-dasharray: 5 3;
+        animation: hintpulse 1.2s ease-in-out infinite;
+      }
+      .hintring {
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 1.4;
+        stroke-dasharray: 4 3;
+        animation: hintpulse 1.4s ease-in-out infinite;
+      }
+      .hintguide {
+        fill: none;
+        stroke: var(--ink-2);
+        stroke-width: 1.6;
+        stroke-dasharray: 5 4;
+        animation: hintpulse 1.4s ease-in-out infinite;
+      }
+      @keyframes hintpulse {
+        0%,
+        100% {
+          opacity: 0.9;
+        }
+        50% {
+          opacity: 0.4;
+        }
+      }
+
+      /* ---- dimension label ---- */
+      #dim {
+        position: fixed;
+        z-index: 40;
+        pointer-events: none;
+        font-size: 12px;
+        letter-spacing: 0.08em;
+        color: var(--ink-2);
+        background: var(--paper);
+        border: 1px solid var(--faint);
+        padding: 3px 8px;
+        white-space: nowrap;
+      }
+      #dim.ok {
+        color: var(--accent);
+        border-color: var(--accent-dim);
+      }
+      #dim.bad {
+        color: var(--red);
+        border-color: var(--red-dim);
+      }
+      #dim.shake {
+        animation: shake 0.26s linear;
+      }
+      @keyframes shake {
+        0%,
+        100% {
+          transform: translateX(0);
+        }
+        25% {
+          transform: translateX(-4px);
+        }
+        50% {
+          transform: translateX(4px);
+        }
+        75% {
+          transform: translateX(-3px);
+        }
+      }
+
+      /* ---- title block ---- */
+      #titleblock {
+        position: fixed;
+        right: 18px;
+        top: 18px;
+        z-index: 20;
+        width: 318px;
+        background: var(--paper);
+        border: 1px solid var(--faint);
+        box-shadow: 0 0 0 4px rgba(27, 24, 19, 0.6);
+      }
+      #titleblock::before {
+        content: "";
+        position: absolute;
+        inset: 3px;
+        border: 1px solid var(--gridline-2);
+        pointer-events: none;
+      }
+      .tb-title {
+        padding: 9px 12px 7px;
+        font-size: 22px;
+        letter-spacing: 0.24em;
+        color: var(--ink);
+        border-bottom: 1px solid var(--faint);
+      }
+      .tb-title small {
+        display: block;
+        margin-top: 2px;
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ink-3);
+      }
+      .tb-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr 1fr;
+        border-bottom: 1px solid var(--faint);
+      }
+      .tb-cell {
+        padding: 5px 10px 6px;
+        border-right: 1px solid var(--faint);
+        min-width: 0;
+      }
+      .tb-cell:nth-child(3n) {
+        border-right: none;
+      }
+      .tb-cell:nth-child(-n + 3) {
+        border-bottom: 1px solid var(--faint);
+      }
+      .tb-cell label {
+        display: block;
+        font-size: 8px;
+        letter-spacing: 0.2em;
+        color: var(--ink-3);
+        text-transform: uppercase;
+      }
+      .tb-cell span {
+        font-size: 12px;
+        color: var(--ink);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        display: block;
+      }
+      #tbStatus {
+        padding: 5px 12px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--ink-2);
+        border-bottom: 1px solid var(--faint);
+        min-height: 22px;
+        text-transform: uppercase;
+      }
+      #tbStatus.win {
+        color: var(--accent);
+      }
+      .tb-actions {
+        padding: 4px 8px 8px;
+      }
+      .act-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .act {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        padding: 4px 1px;
+        border-bottom: 1px solid transparent;
+      }
+      .act:hover:not(:disabled),
+      .act:focus-visible {
+        color: var(--ink);
+        border-bottom-color: var(--accent);
+        outline: none;
+      }
+      .act:disabled {
+        color: rgba(217, 210, 194, 0.2);
+        cursor: default;
+      }
+      .act svg {
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .act .note {
+        position: absolute;
+        top: -11px;
+        left: 0;
+        color: var(--accent);
+        letter-spacing: 0.1em;
+        font-size: 9px;
+        white-space: nowrap;
+      }
+      .act.warn:hover {
+        color: var(--red);
+        border-bottom-color: var(--red);
+      }
+
+      /* ---- stamp ---- */
+      #stamp {
+        position: absolute;
+        right: 10px;
+        top: auto;
+        bottom: -84px;
+        z-index: 21;
+        transform: rotate(-7deg);
+        color: var(--accent);
+        text-align: center;
+        border: 2px solid var(--accent);
+        padding: 8px 16px 9px;
+        opacity: 0.88;
+        background: rgba(27, 24, 19, 0.55);
+        animation: stampin 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+      }
+      #stamp::before {
+        content: "";
+        position: absolute;
+        inset: 3px;
+        border: 1px solid var(--accent-dim);
+      }
+      #stamp .s1 {
+        display: block;
+        font-size: 15px;
+        letter-spacing: 0.34em;
+        padding-left: 0.34em;
+      }
+      #stamp .s2 {
+        display: block;
+        font-size: 8px;
+        letter-spacing: 0.24em;
+        margin-top: 2px;
+        color: var(--accent-dim);
+      }
+      #stamp .s3 {
+        display: block;
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        margin-top: 3px;
+        font-style: italic;
+      }
+      @keyframes stampin {
+        from {
+          transform: rotate(-7deg) scale(1.5);
+          opacity: 0;
+        }
+        to {
+          transform: rotate(-7deg) scale(1);
+          opacity: 0.88;
+        }
+      }
+
+      /* ---- pause overlay ---- */
+      #pauseOv {
+        position: absolute;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(27, 24, 19, 0.9);
+        cursor: pointer;
+      }
+      .filed {
+        border: 1px solid var(--ink-2);
+        padding: 22px 34px;
+        text-align: center;
+        font-size: 20px;
+        letter-spacing: 0.4em;
+        padding-left: calc(34px + 0.4em);
+        color: var(--ink);
+        transform: rotate(-2deg);
+        position: relative;
+      }
+      .filed::before {
+        content: "";
+        position: absolute;
+        inset: 4px;
+        border: 1px solid var(--faint);
+      }
+      .filed span {
+        display: block;
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        margin-top: 8px;
+        color: var(--ink-3);
+      }
+      body.paused #gTrans {
+        visibility: hidden;
+      }
+
+      /* ---- panels ---- */
+      .panel {
+        position: fixed;
+        right: 18px;
+        top: 276px;
+        z-index: 25;
+        width: 318px;
+        max-height: calc(100vh - 296px);
+        overflow: auto;
+        background: var(--paper);
+        border: 1px solid var(--faint);
+        box-shadow: 0 0 0 4px rgba(27, 24, 19, 0.6);
+      }
+      .panel header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 8px 12px;
+        font-size: 10px;
+        letter-spacing: 0.24em;
+        color: var(--ink);
+        border-bottom: 1px solid var(--faint);
+        position: sticky;
+        top: 0;
+        background: var(--paper);
+      }
+      .panel header .x {
+        color: var(--ink-3);
+        font-size: 14px;
+        padding: 0 2px;
+        line-height: 1;
+      }
+      .panel header .x:hover {
+        color: var(--red);
+      }
+      .panel .row {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--gridline-2);
+      }
+      .panel .row:last-child {
+        border-bottom: none;
+      }
+      .panel .row > label {
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ink-3);
+        min-width: 44px;
+        text-transform: uppercase;
+      }
+      .panel .row.end {
+        justify-content: flex-end;
+      }
+      .opts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+      }
+      .opt {
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        color: var(--ink-3);
+        padding: 2px 1px;
+        border-bottom: 1px solid transparent;
+      }
+      .opt:hover {
+        color: var(--ink);
+      }
+      .opt[aria-pressed="true"] {
+        color: var(--accent);
+        border-bottom-color: var(--accent);
+      }
+      #seedIn {
+        width: 130px;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+      }
+      #statsTbl {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10px;
+      }
+      #statsTbl th {
+        font-size: 8px;
+        letter-spacing: 0.18em;
+        color: var(--ink-3);
+        text-transform: uppercase;
+        font-weight: normal;
+        text-align: left;
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--faint);
+      }
+      #statsTbl td {
+        padding: 4px 6px;
+        border-bottom: 1px solid var(--gridline-2);
+        color: var(--ink-2);
+        letter-spacing: 0.04em;
+      }
+      #statsTbl td:first-child {
+        color: var(--ink);
+      }
+      #statsTbl th:not(:first-child),
+      #statsTbl td:not(:first-child) {
+        text-align: right;
+      }
+      .boardbg {
+        fill: var(--paper);
+      }
+      .hsec {
+        padding: 8px 12px 3px;
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--accent);
+        text-transform: uppercase;
+      }
+      .htext {
+        padding: 2px 12px 8px;
+        font-size: 10.5px;
+        line-height: 1.65;
+        color: var(--ink-2);
+        letter-spacing: 0.03em;
+        border-bottom: 1px solid var(--gridline-2);
+      }
+      .hrow {
+        display: flex;
+        gap: 10px;
+        padding: 2px 12px;
+        font-size: 10.5px;
+        line-height: 1.55;
+        letter-spacing: 0.03em;
+      }
+      .hrow b {
+        color: var(--ink);
+        font-weight: normal;
+        min-width: 118px;
+        flex: none;
+      }
+      .hrow span {
+        color: var(--ink-2);
+      }
+      .hrows {
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--gridline-2);
+      }
+      .hrows:last-child,
+      .htext:last-child {
+        border-bottom: none;
+      }
+      .streakline {
+        padding: 8px 12px;
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--ink-2);
+      }
+      .streakline b {
+        color: var(--accent);
+        font-weight: normal;
+      }
+      .empty {
+        padding: 10px 12px;
+        font-size: 10px;
+        color: var(--ink-3);
+        letter-spacing: 0.1em;
+      }
+
+      /* ---- mobile ---- */
+      @media (max-width: 760px) {
+        body {
+          overflow: auto;
+        }
+        #titleblock {
+          position: static;
+          order: -1;
+          width: 100%;
+          box-shadow: none;
+          border-left: none;
+          border-right: none;
+          border-top: none;
+        }
+        #titleblock::before {
+          display: none;
+        }
+        .tb-title {
+          padding: 6px 10px 4px;
+          font-size: 10px;
+          letter-spacing: 0.18em;
+        }
+        .tb-title small {
+          display: none;
+        }
+        .tb-grid {
+          grid-template-columns: repeat(6, 1fr);
+        }
+        .tb-cell:nth-child(-n + 3) {
+          border-bottom: none;
+        }
+        .tb-cell {
+          padding: 3px 8px 4px;
+          border-right: 1px solid var(--gridline-2);
+        }
+        .tb-cell span {
+          font-size: 10px;
+        }
+        #tbStatus {
+          display: none;
+        }
+        #stamp {
+          top: auto;
+          bottom: 8px;
+          right: 8px;
+          position: fixed;
+          z-index: 35;
+        }
+        #board {
+          width: min(96vw, calc(100vh - 170px));
+          height: min(96vw, calc(100vh - 170px));
+        }
+        .panel {
+          left: 4vw;
+          right: 4vw;
+          width: auto;
+          top: 120px;
+          bottom: auto;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .plot.drawn .fill {
+          opacity: 1;
+        }
+        .plot.drawn .outline {
+          stroke-dasharray: none;
+          stroke-dashoffset: 0;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="stage">
+      <svg
+        id="board"
+        role="application"
+        tabindex="0"
+        aria-label="Shikaku puzzle grid. Arrow keys move the cursor, Enter starts and commits a rectangle, Escape cancels."
+      ></svg>
+      <div id="pauseOv" hidden role="button" aria-label="Resume drawing">
+        <div class="filed">
+          DRAWING FILED<span>TIMER HELD — TAP TO RESUME</span>
+        </div>
+      </div>
+    </main>
+
+    <aside id="titleblock" aria-label="Title block">
+      <div id="stamp" hidden aria-label="Approved">
+        <span class="s1">APPROVED</span>
+        <span class="s2">SURVEY CLOSED · ALL PLOTS VERIFIED</span>
+        <span class="s3" id="stampTime"></span>
+      </div>
+      <div class="tb-title">
+        SHIKAKU<small>LAND PARTITION SURVEY · NIGHT SHIFT</small>
+      </div>
+      <div class="tb-grid">
+        <div class="tb-cell">
+          <label>Dwg №</label><span id="tbSeed">—</span>
+        </div>
+        <div class="tb-cell"><label>Grid</label><span id="tbSize">—</span></div>
+        <div class="tb-cell">
+          <label>Class</label><span id="tbDiff">—</span>
+        </div>
+        <div class="tb-cell"><label>Date</label><span id="tbDate">—</span></div>
+        <div class="tb-cell">
+          <label>Time</label><span id="tbTime">00:00</span>
+        </div>
+        <div class="tb-cell">
+          <label>Rev·Hint</label><span id="tbRev">0</span>
+        </div>
+      </div>
+      <div id="tbStatus" aria-live="polite"></div>
+      <nav class="tb-actions" aria-label="Controls">
+        <div class="act-row">
+          <button class="act" id="btnHint" aria-label="Hint" title="Hint (H)">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <rect
+                x="2.5"
+                y="2.5"
+                width="9"
+                height="9"
+                stroke-dasharray="2.4 1.8"
+              />
+              <circle
+                cx="7"
+                cy="7"
+                r="1"
+                fill="currentColor"
+                stroke="none"
+              /></svg
+            >Hint
+          </button>
+          <button
+            class="act"
+            id="btnCheck"
+            aria-label="Check plots"
+            title="Check plots (C) — press twice to mark wrong ones"
+          >
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <rect x="2" y="2" width="10" height="10" />
+              <path d="M4.5 7.2l2 2 3.5-4.4" /></svg
+            >Check<span class="note" id="checkNote"></span>
+          </button>
+          <button
+            class="act"
+            id="btnUndo"
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14">
+              <path d="M3.5 5.5h5a3 3 0 0 1 0 6H6" />
+              <path d="M5.8 3 3.5 5.5 5.8 8" />
+            </svg>
+          </button>
+          <button
+            class="act"
+            id="btnRedo"
+            aria-label="Redo"
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14">
+              <path d="M10.5 5.5h-5a3 3 0 0 0 0 6H8" />
+              <path d="M8.2 3l2.3 2.5L8.2 8" />
+            </svg>
+          </button>
+          <button
+            class="act"
+            id="btnPause"
+            aria-label="Pause timer"
+            title="Pause (P)"
+          >
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <path d="M5 3v8M9 3v8" /></svg
+            ><span id="pauseLbl">Pause</span>
+          </button>
+        </div>
+        <div class="act-row">
+          <button class="act" id="btnNew" aria-label="New puzzle">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <rect x="2" y="2" width="8" height="8" />
+              <path d="M10 10l3 3M12 9.6l1 3.4-3.4-1z" /></svg
+            >New
+          </button>
+          <button class="act" id="btnDaily" aria-label="Daily puzzle">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <rect x="2" y="3" width="10" height="9" />
+              <path d="M4.5 1.5v3M9.5 1.5v3M2 6.5h10" /></svg
+            >Daily
+          </button>
+          <button class="act" id="btnLink" aria-label="Copy puzzle link">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <path d="M6 3H3v8h3M8 3h3v8H8M5 7h4" /></svg
+            >Link<span class="note" id="copyNote"></span>
+          </button>
+          <button class="act" id="btnStats" aria-label="Statistics">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <path d="M2 4h10M2 7h10M2 10h6" /></svg
+            >Log
+          </button>
+          <button class="act" id="btnHelp" aria-label="Help">
+            <svg width="13" height="13" viewBox="0 0 14 14">
+              <circle cx="7" cy="7" r="5.5" />
+              <path d="M5.4 5.6a1.7 1.7 0 1 1 2.4 1.7c-.5.25-.8.6-.8 1.1" />
+              <circle
+                cx="7"
+                cy="10.2"
+                r=".5"
+                fill="currentColor"
+                stroke="none"
+              /></svg
+            >Help
+          </button>
+        </div>
+      </nav>
+    </aside>
+
+    <section class="panel" id="panelNew" hidden aria-label="New puzzle">
+      <header>
+        NEW DRAWING
+        <button class="x" data-close aria-label="Close">&times;</button>
+      </header>
+      <div class="row">
+        <label>Grid</label>
+        <div class="opts" id="optSize" role="group" aria-label="Grid size">
+          <button class="opt" data-v="5">5×5</button
+          ><button class="opt" data-v="7">7×7</button
+          ><button class="opt" data-v="10">10×10</button
+          ><button class="opt" data-v="12">12×12</button
+          ><button class="opt" data-v="15">15×15</button
+          ><button class="opt" data-v="20">20×20</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Class</label>
+        <div class="opts" id="optDiff" role="group" aria-label="Difficulty">
+          <button class="opt" data-v="easy">EASY</button
+          ><button class="opt" data-v="medium">MEDIUM</button
+          ><button class="opt" data-v="hard">HARD</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Seed</label
+        ><input
+          id="seedIn"
+          placeholder="random"
+          aria-label="Seed, leave blank for random"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+      <div class="row end">
+        <button class="act" id="btnDraft">
+          <svg width="13" height="13" viewBox="0 0 14 14">
+            <path d="M2 12 12 2M12 2l-1 4M12 2 8 3" /></svg
+          >Draft puzzle
+        </button>
+      </div>
+    </section>
+
+    <section class="panel" id="panelStats" hidden aria-label="Drawing register">
+      <header>
+        DRAWING REGISTER
+        <button class="x" data-close aria-label="Close">&times;</button>
+      </header>
+      <div class="streakline" id="streakLine"></div>
+      <div id="statsWrap"></div>
+    </section>
+
+    <section
+      class="panel"
+      id="panelConfirm"
+      hidden
+      aria-label="Confirm new drawing"
+    >
+      <header>
+        DISCARD DRAWING?
+        <button class="x" data-close aria-label="Close">&times;</button>
+      </header>
+      <div class="htext" id="confirmMsg"></div>
+      <div class="row end">
+        <button class="act" id="btnConfirmNo">Keep drafting</button>
+        <button class="act warn" id="btnConfirmYes">Discard</button>
+      </div>
+    </section>
+
+    <section class="panel" id="panelHelp" hidden aria-label="Help">
+      <header>
+        FIELD MANUAL
+        <button class="x" data-close aria-label="Close">&times;</button>
+      </header>
+      <div class="hsec">Object</div>
+      <div class="htext">
+        Partition the whole grid into rectangular plots. Every plot must contain
+        exactly one number, and that number must equal the plot's area (width ×
+        height). No overlaps, no uncovered cells. The instant the drawing is
+        complete and correct, the survey is approved.
+      </div>
+      <div class="hsec">Drafting</div>
+      <div class="hrows">
+        <div class="hrow">
+          <b>Drag</b
+          ><span
+            >draw a plot — the live measurement turns amber when it matches the
+            enclosed number</span
+          >
+        </div>
+        <div class="hrow">
+          <b>Click a plot</b
+          ><span>select it; drag its edge to resize, tap × to remove</span>
+        </div>
+        <div class="hrow">
+          <b>Right-click / long-press</b><span>delete a plot instantly</span>
+        </div>
+        <div class="hrow">
+          <b>Del / Backspace</b><span>delete the selected plot</span>
+        </div>
+        <div class="hrow">
+          <b>Check</b
+          ><span
+            >reports whether your plots are on the right track; pressing it
+            again marks the wrong ones (logged as a hint)</span
+          >
+        </div>
+      </div>
+      <div class="hsec">Keyboard</div>
+      <div class="hrows">
+        <div class="hrow">
+          <b>Arrow keys</b><span>move the cursor crosshair</span>
+        </div>
+        <div class="hrow">
+          <b>Enter</b><span>start a plot at the cursor, then commit it</span>
+        </div>
+        <div class="hrow">
+          <b>Esc</b><span>cancel a plot, close panels, deselect</span>
+        </div>
+        <div class="hrow">
+          <b>Ctrl+Z / Ctrl+Shift+Z</b><span>undo / redo</span>
+        </div>
+        <div class="hrow">
+          <b>H</b
+          ><span
+            >hint — highlights a clue, then outlines its plot, then drafts
+            it</span
+          >
+        </div>
+        <div class="hrow">
+          <b>C</b
+          ><span>check — right-track verdict; twice to mark wrong plots</span>
+        </div>
+        <div class="hrow">
+          <b>P</b><span>pause — files the drawing and holds the timer</span>
+        </div>
+      </div>
+      <div class="hsec">The office</div>
+      <div class="htext">
+        Every drawing is generated on the spot and checked by a solver: only
+        puzzles with exactly one solution are issued. CLASS is graded by the
+        reasoning the solver needed — EASY and MEDIUM fall to step-by-step
+        deduction, HARD requires deeper search. DWG № is the seed: LINK copies a
+        permalink that reproduces this exact drawing. DAILY issues one dated
+        revision per day and tracks your streak. Hints are logged in REV·HINT,
+        and the LOG keeps your register of approved drawings. Wrong plots are
+        marked in red-pencil automatically, and satisfied numbers are dimmed
+        with a tick.
+      </div>
+    </section>
+
+    <div id="dim" hidden><span id="dimTxt"></span></div>
+
+    <script>
+      "use strict";
+      /* ================================================================
+   SHIKAKU — engine (generator + solver), state, render, interaction
+   ================================================================ */
+
+      /* ---------------- utilities ---------------- */
+      const $ = (s) => document.querySelector(s);
+      const SVGNS = "http://www.w3.org/2000/svg";
+      function el(name, attrs, parent) {
+        const e = document.createElementNS(SVGNS, name);
+        for (const k in attrs) e.setAttribute(k, attrs[k]);
+        if (parent) parent.appendChild(e);
+        return e;
+      }
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6d2b79f5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+      function hashStr(s) {
+        let h = 2166136261 >>> 0;
+        for (let i = 0; i < s.length; i++) {
+          h ^= s.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+      }
+      const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+      const areaOf = (R) => (R.r1 - R.r0 + 1) * (R.c1 - R.c0 + 1);
+      const intersects = (a, b) =>
+        !(a.c1 < b.c0 || b.c1 < a.c0 || a.r1 < b.r0 || b.r1 < a.r0);
+      const rectEq = (a, b) =>
+        a.r0 === b.r0 && a.c0 === b.c0 && a.r1 === b.r1 && a.c1 === b.c1;
+      function fmtTime(ms) {
+        const s = Math.floor(ms / 1000),
+          m = Math.floor(s / 60),
+          h = Math.floor(m / 60);
+        const two = (n) => String(n).padStart(2, "0");
+        return h
+          ? `${h}:${two(m % 60)}:${two(s % 60)}`
+          : `${two(m)}:${two(s % 60)}`;
+      }
+
+      /* ---------------- generator ---------------- */
+      function genPartition(N, rnd, maxA) {
+        const out = [],
+          st = [[0, 0, N - 1, N - 1]];
+        while (st.length) {
+          const [r0, c0, r1, c1] = st.pop();
+          const h = r1 - r0 + 1,
+            w = c1 - c0 + 1,
+            a = w * h;
+          const target = 2 + Math.floor(rnd() * (maxA - 1));
+          if (a <= 2 || (a <= maxA && a <= target && rnd() < 0.85)) {
+            out.push({ r0, c0, r1, c1 });
+            continue;
+          }
+          let vert;
+          if (w === 1) vert = false;
+          else if (h === 1) vert = true;
+          else vert = rnd() < w / (w + h);
+          if (vert) {
+            const cut = c0 + 1 + Math.floor(rnd() * (w - 1));
+            st.push([r0, c0, r1, cut - 1], [r0, cut, r1, c1]);
+          } else {
+            const cut = r0 + 1 + Math.floor(rnd() * (h - 1));
+            st.push([r0, c0, cut - 1, c1], [cut, c0, r1, c1]);
+          }
+        }
+        mergeSingles(out, maxA);
+        return out;
+      }
+      function mergeable(A, B) {
+        if (
+          A.c0 === B.c0 &&
+          A.c1 === B.c1 &&
+          (A.r1 + 1 === B.r0 || B.r1 + 1 === A.r0)
+        )
+          return {
+            r0: Math.min(A.r0, B.r0),
+            c0: A.c0,
+            r1: Math.max(A.r1, B.r1),
+            c1: A.c1,
+          };
+        if (
+          A.r0 === B.r0 &&
+          A.r1 === B.r1 &&
+          (A.c1 + 1 === B.c0 || B.c1 + 1 === A.c0)
+        )
+          return {
+            r0: A.r0,
+            c0: Math.min(A.c0, B.c0),
+            r1: A.r1,
+            c1: Math.max(A.c1, B.c1),
+          };
+        return null;
+      }
+      function mergeSingles(rects, maxA) {
+        let again = true,
+          guard = 0;
+        while (again && guard++ < 12) {
+          again = false;
+          for (let i = 0; i < rects.length; i++) {
+            if (areaOf(rects[i]) !== 1) continue;
+            for (let j = 0; j < rects.length; j++) {
+              if (i === j) continue;
+              const M = mergeable(rects[i], rects[j]);
+              if (M && areaOf(M) <= maxA + 4) {
+                rects[j] = M;
+                rects.splice(i, 1);
+                i--;
+                again = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+      /* incremental repair: merge an adjacent pair and re-split on the other
+   axis (or leave merged) — cheaper than rerolling the whole partition */
+      function resplit(rects, rnd, maxA, hot) {
+        for (let t = 0; t < 14; t++) {
+          const i =
+            hot && hot.length && t < 7
+              ? hot[Math.floor(rnd() * hot.length)] % rects.length
+              : Math.floor(rnd() * rects.length);
+          const partners = [];
+          for (let j = 0; j < rects.length; j++) {
+            if (j === i) continue;
+            const M = mergeable(rects[i], rects[j]);
+            if (M && areaOf(M) <= maxA + 6) partners.push([j, M]);
+          }
+          if (!partners.length) continue;
+          const [j, M] = partners[Math.floor(rnd() * partners.length)];
+          const keep = Math.min(i, j),
+            drop = Math.max(i, j);
+          rects.splice(drop, 1);
+          rects[keep] = M;
+          const h = M.r1 - M.r0 + 1,
+            w = M.c1 - M.c0 + 1;
+          if (areaOf(M) > 3 && rnd() < 0.72) {
+            let vert;
+            if (w === 1) vert = false;
+            else if (h === 1) vert = true;
+            else vert = rnd() < 0.5;
+            if (vert && w > 1) {
+              const cut = M.c0 + 1 + Math.floor(rnd() * (w - 1));
+              rects[keep] = { r0: M.r0, c0: M.c0, r1: M.r1, c1: cut - 1 };
+              rects.push({ r0: M.r0, c0: cut, r1: M.r1, c1: M.c1 });
+            } else if (!vert && h > 1) {
+              const cut = M.r0 + 1 + Math.floor(rnd() * (h - 1));
+              rects[keep] = { r0: M.r0, c0: M.c0, r1: cut - 1, c1: M.c1 };
+              rects.push({ r0: cut, c0: M.c0, r1: M.r1, c1: M.c1 });
+            }
+          }
+          mergeSingles(rects, maxA);
+          return;
+        }
+        // fallback: split the biggest rect
+        let bi = -1,
+          ba = 0;
+        for (let i = 0; i < rects.length; i++) {
+          const a = areaOf(rects[i]);
+          if (a > ba) {
+            ba = a;
+            bi = i;
+          }
+        }
+        if (bi >= 0 && ba >= 4) {
+          const M = rects[bi],
+            h = M.r1 - M.r0 + 1,
+            w = M.c1 - M.c0 + 1;
+          if (w > 1) {
+            const cut = M.c0 + 1 + Math.floor(rnd() * (w - 1));
+            rects[bi] = { r0: M.r0, c0: M.c0, r1: M.r1, c1: cut - 1 };
+            rects.push({ r0: M.r0, c0: cut, r1: M.r1, c1: M.c1 });
+          } else if (h > 1) {
+            const cut = M.r0 + 1 + Math.floor(rnd() * (h - 1));
+            rects[bi] = { r0: M.r0, c0: M.c0, r1: cut - 1, c1: M.c1 };
+            rects.push({ r0: cut, c0: M.c0, r1: M.r1, c1: M.c1 });
+          }
+        }
+      }
+      /* clue at a random cell of each rect — corner-biased for easy
+   (fewer candidates), free placement otherwise */
+      function placeClues(rects, rnd, diff) {
+        const clues = rects.map((R) => {
+          const h = R.r1 - R.r0 + 1,
+            w = R.c1 - R.c0 + 1;
+          let r, c;
+          if (diff === "easy") {
+            r = rnd() < 0.5 ? R.r0 : R.r1;
+            c = rnd() < 0.5 ? R.c0 : R.c1;
+          } else {
+            r = R.r0 + Math.floor(rnd() * h);
+            c = R.c0 + Math.floor(rnd() * w);
+          }
+          return { r, c, n: w * h };
+        });
+        blockPairSwaps(rects, clues, rnd);
+        return clues;
+      }
+      /* any two congruent rects sharing a full edge can be re-tiled
+   perpendicular to the shared edge (when the doubled side is even).
+   Placing both clues in the same perpendicular half makes that
+   alternative contain two clues → invalid. Cheap static uniqueness. */
+      function blockPairSwaps(rects, clues, rnd) {
+        for (let pass = 0; pass < 2; pass++) {
+          let changed = false;
+          for (let i = 0; i < rects.length; i++)
+            for (let j = i + 1; j < rects.length; j++) {
+              const A = rects[i],
+                B = rects[j];
+              const h = A.r1 - A.r0 + 1,
+                w = A.c1 - A.c0 + 1;
+              if (B.r1 - B.r0 + 1 !== h || B.c1 - B.c0 + 1 !== w) continue;
+              const qa = clues[i],
+                qb = clues[j];
+              if (
+                A.r0 === B.r0 &&
+                A.r1 === B.r1 &&
+                (A.c1 + 1 === B.c0 || B.c1 + 1 === A.c0) &&
+                h % 2 === 0
+              ) {
+                // side-by-side: alternative splits rows — need same row-half
+                const mid = A.r0 + h / 2;
+                const ha = qa.r < mid,
+                  hb = qb.r < mid;
+                if (ha !== hb) {
+                  qb.r = ha
+                    ? B.r0 + Math.floor(rnd() * (h / 2))
+                    : mid + Math.floor(rnd() * (h / 2));
+                  changed = true;
+                }
+              } else if (
+                A.c0 === B.c0 &&
+                A.c1 === B.c1 &&
+                (A.r1 + 1 === B.r0 || B.r1 + 1 === A.r0) &&
+                w % 2 === 0
+              ) {
+                // stacked: alternative splits columns — need same column-half
+                const mid = A.c0 + w / 2;
+                const ha = qa.c < mid,
+                  hb = qb.c < mid;
+                if (ha !== hb) {
+                  qb.c = ha
+                    ? B.c0 + Math.floor(rnd() * (w / 2))
+                    : mid + Math.floor(rnd() * (w / 2));
+                  changed = true;
+                }
+              }
+            }
+          if (!changed) break;
+        }
+      }
+      /* ---------------- solver ---------------- */
+      /* candidate rectangles per clue: correct area, contains the clue,
+   contains no other clue */
+      function buildP(N, clues) {
+        const clueGrid = new Int16Array(N * N).fill(-1);
+        clues.forEach((q, i) => {
+          clueGrid[q.r * N + q.c] = i;
+        });
+        const cands = [],
+          byClue = clues.map(() => []);
+        clues.forEach((q, k) => {
+          for (let hgt = 1; hgt <= Math.min(N, q.n); hgt++) {
+            if (q.n % hgt) continue;
+            const wid = q.n / hgt;
+            if (wid > N) continue;
+            for (
+              let r0 = Math.max(0, q.r - hgt + 1);
+              r0 <= Math.min(q.r, N - hgt);
+              r0++
+            ) {
+              for (
+                let c0 = Math.max(0, q.c - wid + 1);
+                c0 <= Math.min(q.c, N - wid);
+                c0++
+              ) {
+                const r1 = r0 + hgt - 1,
+                  c1 = c0 + wid - 1;
+                let ok = true;
+                for (let r = r0; r <= r1 && ok; r++)
+                  for (let c = c0; c <= c1; c++) {
+                    const g = clueGrid[r * N + c];
+                    if (g >= 0 && g !== k) {
+                      ok = false;
+                      break;
+                    }
+                  }
+                if (ok) {
+                  byClue[k].push(cands.length);
+                  cands.push({ k, r0, c0, r1, c1 });
+                }
+              }
+            }
+          }
+        });
+        return { N, clues, cands, byClue };
+      }
+      function newState(P) {
+        return {
+          active: new Uint8Array(P.cands.length).fill(1),
+          placed: new Int32Array(P.clues.length).fill(-1),
+          cover: new Uint8Array(P.N * P.N),
+          nPlaced: 0,
+        };
+      }
+      function cloneState(s) {
+        return {
+          active: s.active.slice(),
+          placed: s.placed.slice(),
+          cover: s.cover.slice(),
+          nPlaced: s.nPlaced,
+        };
+      }
+      function doPlace(P, s, ci) {
+        const C = P.cands[ci];
+        s.placed[C.k] = ci;
+        s.nPlaced++;
+        for (let r = C.r0; r <= C.r1; r++)
+          for (let c = C.c0; c <= C.c1; c++) s.cover[r * P.N + c] = 1;
+        for (let i = 0; i < P.cands.length; i++) {
+          if (!s.active[i]) continue;
+          const D = P.cands[i];
+          if (D.k === C.k || intersects(D, C)) s.active[i] = 0;
+        }
+      }
+      /* propagation:
+   rule (b) — clue with exactly one remaining candidate is forced
+   rule (a) — cell covered by exactly one candidate forces that rect */
+      function propagate(P, s, stats) {
+        for (;;) {
+          let progress = false;
+          for (let k = 0; k < P.clues.length; k++) {
+            if (s.placed[k] >= 0) continue;
+            let cnt = 0,
+              last = -1;
+            for (const ci of P.byClue[k]) {
+              if (s.active[ci]) {
+                cnt++;
+                last = ci;
+                if (cnt > 1) break;
+              }
+            }
+            if (cnt === 0) return "contradiction";
+            if (cnt === 1) {
+              doPlace(P, s, last);
+              progress = true;
+              if (stats) stats.b++;
+            }
+          }
+          if (progress) continue;
+          const NN = P.N * P.N,
+            cnt = new Int32Array(NN),
+            one = new Int32Array(NN).fill(-1);
+          for (let i = 0; i < P.cands.length; i++) {
+            if (!s.active[i]) continue;
+            const D = P.cands[i];
+            for (let r = D.r0; r <= D.r1; r++)
+              for (let c = D.c0; c <= D.c1; c++) {
+                const x = r * P.N + c;
+                cnt[x]++;
+                one[x] = i;
+              }
+          }
+          for (let x = 0; x < NN; x++) {
+            if (s.cover[x]) continue;
+            if (cnt[x] === 0) return "contradiction";
+            if (cnt[x] === 1 && s.active[one[x]]) {
+              doPlace(P, s, one[x]);
+              progress = true;
+              if (stats) stats.a++;
+            }
+          }
+          if (!progress) break;
+        }
+        if (s.nPlaced === P.clues.length) {
+          for (let x = 0; x < P.N * P.N; x++)
+            if (!s.cover[x]) return "contradiction";
+          return "solved";
+        }
+        return "stuck";
+      }
+      /* backtracking search (capped at 2 solutions) — enforces uniqueness and,
+   on ambiguity, reports both solutions so the generator can repair the
+   exact region where they differ */
+      function solve2(P) {
+        let nodes = 0;
+        const guard = P.N >= 18 ? 500 : P.N >= 15 ? 1200 : 4000;
+        const sols = [];
+        function snap(s) {
+          sols.push(
+            P.clues.map((q, k) => {
+              const C = P.cands[s.placed[k]];
+              return { r0: C.r0, c0: C.c0, r1: C.r1, c1: C.c1 };
+            }),
+          );
+        }
+        function rec(s) {
+          const r = propagate(P, s, null);
+          if (r === "contradiction") return 0;
+          if (r === "solved") {
+            snap(s);
+            return 1;
+          }
+          if (++nodes > guard) return 2; // runaway guard: treat as ambiguous → reject
+          let bk = -1,
+            bcnt = Infinity,
+            list = null;
+          for (let k = 0; k < P.clues.length; k++) {
+            if (s.placed[k] >= 0) continue;
+            const L = P.byClue[k].filter((ci) => s.active[ci]);
+            if (L.length < bcnt) {
+              bcnt = L.length;
+              bk = k;
+              list = L;
+            }
+          }
+          if (bk < 0) return 0;
+          let tot = 0;
+          for (const ci of list) {
+            const s2 = cloneState(s);
+            doPlace(P, s2, ci);
+            tot += rec(s2);
+            if (tot >= 2) return tot;
+          }
+          return tot;
+        }
+        const count = rec(newState(P));
+        return { count, sols };
+      }
+      function countSolutions(P, cap) {
+        return Math.min(solve2(P).count, cap);
+      }
+      function gradeP(P) {
+        const s = newState(P),
+          st = { a: 0, b: 0 };
+        const r = propagate(P, s, st);
+        if (r === "solved")
+          return { prop: true, aRatio: st.a / Math.max(1, st.a + st.b) };
+        const stuck = [];
+        for (let k = 0; k < P.clues.length; k++)
+          if (s.placed[k] < 0) stuck.push(k);
+        return { prop: false, stuck };
+      }
+      /* uniqueness repair: two solutions differ on some clues — move exactly
+   those clues to a different cell of their true rect (breaks swap
+   ambiguities); report the hot rect indices for re-splitting if not */
+      function fixClues(clues, rects, sols, rnd, diff) {
+        const hot = [];
+        let moved = false;
+        for (let k = 0; k < clues.length; k++) {
+          if (rectEq(sols[0][k], sols[1][k])) continue;
+          hot.push(k);
+          const R = rects[k],
+            q = clues[k];
+          const h = R.r1 - R.r0 + 1,
+            w = R.c1 - R.c0 + 1;
+          if (h * w === 1) continue;
+          let r,
+            c,
+            tries = 0;
+          do {
+            if (diff === "easy") {
+              r = rnd() < 0.5 ? R.r0 : R.r1;
+              c = rnd() < 0.5 ? R.c0 : R.c1;
+            } else {
+              r = R.r0 + Math.floor(rnd() * h);
+              c = R.c0 + Math.floor(rnd() * w);
+            }
+          } while (r === q.r && c === q.c && ++tries < 8);
+          if (r !== q.r || c !== q.c) {
+            q.r = r;
+            q.c = c;
+            moved = true;
+          }
+        }
+        return { moved, hot };
+      }
+      /* full pipeline: partition → clues → uniqueness (with targeted repair)
+   → grade. Incremental re-splitting instead of full rerolls. */
+      function generatePuzzle(N, diff, seed) {
+        const rnd = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+        const maxA =
+          diff === "easy"
+            ? Math.min(8, Math.max(4, N))
+            : diff === "hard"
+              ? Math.min(18, Math.max(8, N + 3))
+              : Math.min(12, Math.max(6, N + 1));
+        const budget = N <= 10 ? 260 : N <= 15 ? 160 : 80;
+        const rank = { easy: 0, medium: 1, hard: 2 };
+        let runs = 0,
+          fallback = null;
+        while (runs < budget) {
+          let rects = genPartition(N, rnd, maxA);
+          let clues = placeClues(rects, rnd, diff);
+          let prevHot = "";
+          for (let rep = 0; rep < 30 && runs < budget; rep++) {
+            runs++;
+            const P = buildP(N, clues);
+            const res = solve2(P);
+            if (res.count === 1) {
+              const g = gradeP(P);
+              const cls = !g.prop
+                ? "hard"
+                : g.aRatio < 0.34
+                  ? "easy"
+                  : "medium";
+              const pz = {
+                N,
+                seed: seed >>> 0,
+                diff,
+                cls,
+                clues: clues.map((q) => ({ r: q.r, c: q.c, n: q.n })),
+                solution: rects.map((R) => ({
+                  r0: R.r0,
+                  c0: R.c0,
+                  r1: R.r1,
+                  c1: R.c1,
+                })),
+              };
+              const accept =
+                cls === diff || (diff !== "hard" && cls !== "hard" && N >= 15);
+              if (accept) return pz;
+              if (
+                !fallback ||
+                Math.abs(rank[cls] - rank[diff]) <
+                  Math.abs(rank[fallback.cls] - rank[diff])
+              )
+                fallback = pz;
+              if (fallback && runs > (N >= 15 ? 28 : budget * 0.55))
+                return fallback;
+              // unique but wrong class: perturb — aim the re-split at the
+              // stuck region when the puzzle is harder than requested
+              if (rank[cls] > rank[diff] && g.stuck && g.stuck.length)
+                resplit(rects, rnd, maxA, g.stuck);
+              else resplit(rects, rnd, maxA, null);
+              clues = placeClues(rects, rnd, diff);
+              prevHot = "";
+              continue;
+            }
+            if (res.sols.length >= 2) {
+              const fx = fixClues(clues, rects, res.sols, rnd, diff);
+              const hs = fx.hot.join(",");
+              if (fx.moved && hs !== prevHot) {
+                prevHot = hs;
+                continue;
+              }
+              // same ambiguity survived a clue move — restructure it instead
+              prevHot = "";
+              resplit(rects, rnd, maxA, fx.hot);
+            } else {
+              resplit(rects, rnd, maxA, null);
+            }
+            clues = placeClues(rects, rnd, diff);
+          }
+          if (fallback && runs > budget * 0.45) return fallback;
+        }
+        if (fallback) return fallback;
+        return generatePuzzle(N, diff, (seed + 0x01234567) >>> 0);
+      }
+      /* ---------------- app state & storage ---------------- */
+      const K = { game: "shikaku.game", stats: "shikaku.stats" };
+      function readJSON(k) {
+        try {
+          const v = localStorage.getItem(k);
+          return v ? JSON.parse(v) : null;
+        } catch (e) {
+          return null;
+        }
+      }
+      function writeJSON(k, v) {
+        try {
+          localStorage.setItem(k, JSON.stringify(v));
+        } catch (e) {}
+      }
+
+      let P = null; // current puzzle {N,seed,diff,cls,clues,solution,daily?}
+      const S = {
+        rects: [],
+        sel: -1,
+        hist: [],
+        fut: [],
+        nextId: 1,
+        lastAdded: 0,
+        solved: false,
+        elapsed: 0,
+        running: false,
+        paused: false,
+        hints: 0,
+        hintStage: 0,
+        hintClue: -1,
+        flagged: null,
+      };
+      const stats = Object.assign(
+        { list: {}, streak: { last: "", count: 0 } },
+        readJSON(K.stats) || {},
+      );
+
+      function puzzleKey(p) {
+        return p.daily
+          ? `d${p.daily}`
+          : `p${p.N}.${p.diff}.${p.seed.toString(36)}`;
+      }
+      function parseHash(h) {
+        let m = /^#d(\d{8})$/.exec(h);
+        if (m) return { daily: m[1], key: "d" + m[1] };
+        m = /^#p(\d+)\.(easy|medium|hard)\.([0-9a-z]+)$/.exec(h);
+        if (m) {
+          const N = +m[1],
+            seed = parseInt(m[3], 36) >>> 0;
+          if ([5, 7, 10, 12, 15, 20].includes(N))
+            return {
+              N,
+              diff: m[2],
+              seed,
+              key: `p${N}.${m[2]}.${seed.toString(36)}`,
+            };
+        }
+        return null;
+      }
+      function todayKey() {
+        const d = new Date();
+        return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      }
+      function dailyDateStr(k) {
+        return `${k.slice(0, 4)}-${k.slice(4, 6)}-${k.slice(6, 8)}`;
+      }
+      function prevDayKey(k) {
+        const d = new Date(+k.slice(0, 4), +k.slice(4, 6) - 1, +k.slice(6, 8));
+        d.setDate(d.getDate() - 1);
+        return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+      }
+      function makeDaily(ds) {
+        const pz = generatePuzzle(10, "medium", hashStr("shikaku-daily-" + ds));
+        pz.daily = ds;
+        return pz;
+      }
+      function saveGame() {
+        if (!P) return;
+        writeJSON(K.game, {
+          p: P,
+          rects: S.rects,
+          nextId: S.nextId,
+          elapsed: S.elapsed,
+          hints: S.hints,
+          solved: S.solved,
+        });
+      }
+
+      /* ---------------- DOM refs ---------------- */
+      const svg = $("#board"),
+        dim = $("#dim"),
+        dimTxt = $("#dimTxt"),
+        pauseOv = $("#pauseOv");
+      const tb = {
+        seed: $("#tbSeed"),
+        size: $("#tbSize"),
+        diff: $("#tbDiff"),
+        date: $("#tbDate"),
+        time: $("#tbTime"),
+        rev: $("#tbRev"),
+        status: $("#tbStatus"),
+      };
+      const stamp = $("#stamp"),
+        stampTime = $("#stampTime");
+
+      /* ---------------- board rendering ---------------- */
+      const CELL = 40;
+      let gTrans, gGrid, gRects, gClues, gPreview, gHint, gCursor;
+      const kb = { r: 0, c: 0, anchor: null, on: false };
+
+      function setupBoard() {
+        svg.textContent = "";
+        const N = P.N,
+          pad = 16,
+          ext = N * CELL + 2 * pad;
+        svg.setAttribute("viewBox", `${-pad} ${-pad} ${ext} ${ext}`);
+        const defs = el("defs", {}, svg);
+        const pd = el(
+          "pattern",
+          { id: "dots", patternUnits: "userSpaceOnUse", width: 5, height: 5 },
+          defs,
+        );
+        el(
+          "circle",
+          { cx: 2.5, cy: 2.5, r: 0.65, fill: "#d9d2c2", "fill-opacity": 0.14 },
+          pd,
+        );
+        const pe = el(
+          "pattern",
+          {
+            id: "hErr",
+            patternUnits: "userSpaceOnUse",
+            width: 6,
+            height: 6,
+            patternTransform: "rotate(135)",
+          },
+          defs,
+        );
+        el(
+          "line",
+          {
+            x1: 0,
+            y1: 0,
+            x2: 0,
+            y2: 6,
+            stroke: "#c96a4f",
+            "stroke-opacity": 0.22,
+            "stroke-width": 1.2,
+          },
+          pe,
+        );
+        gTrans = el("g", { id: "gTrans" }, svg);
+        el(
+          "rect",
+          { x: -pad, y: -pad, width: ext, height: ext, class: "boardbg" },
+          gTrans,
+        );
+        gGrid = el("g", {}, gTrans);
+        gRects = el("g", {}, gTrans);
+        gHint = el("g", {}, gTrans);
+        gClues = el("g", {}, gTrans);
+        gPreview = el("g", {}, gTrans);
+        gCursor = el("g", {}, gTrans);
+        for (let i = 0; i <= N; i++) {
+          el(
+            "line",
+            {
+              x1: 0,
+              y1: i * CELL,
+              x2: N * CELL,
+              y2: i * CELL,
+              class: "gridline",
+            },
+            gGrid,
+          );
+          el(
+            "line",
+            {
+              x1: i * CELL,
+              y1: 0,
+              x2: i * CELL,
+              y2: N * CELL,
+              class: "gridline",
+            },
+            gGrid,
+          );
+        }
+        el(
+          "rect",
+          {
+            x: 0,
+            y: 0,
+            width: N * CELL,
+            height: N * CELL,
+            class: "gridborder",
+          },
+          gGrid,
+        );
+        kb.r = 0;
+        kb.c = 0;
+        kb.anchor = null;
+        kb.on = false;
+      }
+
+      /* is rect R a locally-correct plot? exactly one clue, matching area */
+      function analyzeRect(R, ignoreId) {
+        const inside = P.clues.filter(
+          (q) => q.r >= R.r0 && q.r <= R.r1 && q.c >= R.c0 && q.c <= R.c1,
+        );
+        const overlap = S.rects.some(
+          (o) => o.id !== ignoreId && intersects(o, R),
+        );
+        const area = areaOf(R);
+        return {
+          clues: inside,
+          overlap,
+          area,
+          match: inside.length === 1 && inside[0].n === area,
+          illegal: overlap || inside.length > 1,
+        };
+      }
+      function clueSatisfied(q) {
+        return S.rects.some((R) => {
+          if (q.r < R.r0 || q.r > R.r1 || q.c < R.c0 || q.c > R.c1)
+            return false;
+          const a = analyzeRect(R, R.id);
+          return a.clues.length === 1 && a.clues[0] === q && a.match;
+        });
+      }
+      function renderRects() {
+        gRects.textContent = "";
+        for (const R of S.rects) {
+          const a = analyzeRect(R, R.id);
+          const wrong = !(a.clues.length === 1 && a.match);
+          const g = el(
+            "g",
+            {
+              class:
+                "plot" +
+                (wrong ? " err" : "") +
+                (S.sel === R.id ? " sel" : "") +
+                (S.lastAdded === R.id ? " drawn" : "") +
+                (S.flagged && S.flagged.has(R.id) ? " flagged" : ""),
+            },
+            gRects,
+          );
+          const x = R.c0 * CELL,
+            y = R.r0 * CELL,
+            w = (R.c1 - R.c0 + 1) * CELL,
+            h = (R.r1 - R.r0 + 1) * CELL;
+          el(
+            "rect",
+            {
+              x: x + 0.75,
+              y: y + 0.75,
+              width: w - 1.5,
+              height: h - 1.5,
+              class: "fill",
+              fill: `url(#${wrong ? "hErr" : "dots"})`,
+            },
+            g,
+          );
+          const o = el(
+            "rect",
+            { x, y, width: w, height: h, class: "outline" },
+            g,
+          );
+          if (S.lastAdded === R.id)
+            o.style.setProperty("--peri", 2 * (w + h) + "px");
+          if (S.sel === R.id) {
+            const mx = x + w / 2,
+              my = y + h / 2;
+            for (const [hx, hy, dx, dy] of [
+              [x, my, 4, 0],
+              [x + w, my, -4, 0],
+              [mx, y, 0, 4],
+              [mx, y + h, 0, -4],
+            ])
+              el(
+                "line",
+                {
+                  x1: hx - (dx ? 0 : 6),
+                  y1: hy - (dy ? 0 : 6),
+                  x2: hx + (dx ? 0 : 6),
+                  y2: hy + (dy ? 0 : 6),
+                  class: "handle",
+                },
+                g,
+              );
+            const d = el("g", { class: "del", "data-del": R.id }, g);
+            el(
+              "circle",
+              { cx: x + w - 1, cy: y + 1, r: 8, "data-del": R.id },
+              d,
+            );
+            el(
+              "path",
+              {
+                d: `M${x + w - 4} ${y - 2}l6 6M${x + w + 2} ${y - 2}l-6 6`,
+                "data-del": R.id,
+              },
+              d,
+            );
+          }
+        }
+        S.lastAdded = 0;
+      }
+      function renderClues() {
+        gClues.textContent = "";
+        for (const q of P.clues) {
+          const sat = clueSatisfied(q);
+          const x = (q.c + 0.5) * CELL,
+            y = (q.r + 0.5) * CELL;
+          const t = el(
+            "text",
+            {
+              x,
+              y,
+              class: "clue" + (sat ? " dimmed" : ""),
+              "font-size": q.n >= 10 ? CELL * 0.36 : CELL * 0.42,
+              dy: ".36em",
+            },
+            gClues,
+          );
+          t.textContent = q.n;
+          if (sat)
+            el(
+              "path",
+              {
+                d: `M${x + CELL * 0.14} ${y + CELL * 0.2}l${CELL * 0.09} ${CELL * 0.09} ${CELL * 0.16} ${-CELL * 0.22}`,
+                class: "tick",
+              },
+              gClues,
+            );
+        }
+      }
+      function renderHint() {
+        gHint.textContent = "";
+        if (S.hintStage < 1 || S.hintClue < 0) return;
+        const q = P.clues[S.hintClue];
+        el(
+          "circle",
+          {
+            cx: (q.c + 0.5) * CELL,
+            cy: (q.r + 0.5) * CELL,
+            r: CELL * 0.42,
+            class: "hintring",
+          },
+          gHint,
+        );
+        if (S.hintStage >= 2) {
+          const R = P.solution[S.hintClue];
+          el(
+            "rect",
+            {
+              x: R.c0 * CELL + 2,
+              y: R.r0 * CELL + 2,
+              width: (R.c1 - R.c0 + 1) * CELL - 4,
+              height: (R.r1 - R.r0 + 1) * CELL - 4,
+              class: "hintguide",
+            },
+            gHint,
+          );
+        }
+      }
+      function renderCursor() {
+        gCursor.textContent = "";
+        if (!kb.on || S.solved) return;
+        const N = P.N;
+        el(
+          "line",
+          {
+            x1: 0,
+            y1: (kb.r + 0.5) * CELL,
+            x2: N * CELL,
+            y2: (kb.r + 0.5) * CELL,
+            class: "crosshair",
+          },
+          gCursor,
+        );
+        el(
+          "line",
+          {
+            x1: (kb.c + 0.5) * CELL,
+            y1: 0,
+            x2: (kb.c + 0.5) * CELL,
+            y2: N * CELL,
+            class: "crosshair",
+          },
+          gCursor,
+        );
+        el(
+          "rect",
+          {
+            x: kb.c * CELL + 2,
+            y: kb.r * CELL + 2,
+            width: CELL - 4,
+            height: CELL - 4,
+            class: "cursorbox",
+          },
+          gCursor,
+        );
+      }
+      function renderPreview(R, cls) {
+        gPreview.textContent = "";
+        if (!R) return;
+        const x = R.c0 * CELL,
+          y = R.r0 * CELL,
+          w = (R.c1 - R.c0 + 1) * CELL,
+          h = (R.r1 - R.r0 + 1) * CELL;
+        el(
+          "rect",
+          { x, y, width: w, height: h, class: "previewfill " + cls },
+          gPreview,
+        );
+        el(
+          "rect",
+          { x, y, width: w, height: h, class: "preview " + cls },
+          gPreview,
+        );
+        // CAD-style dimension lines with end ticks, above and left of the rect
+        const dl = "dimline " + cls,
+          off = 9,
+          tk = 3.4;
+        el(
+          "line",
+          { x1: x, y1: y - off, x2: x + w, y2: y - off, class: dl },
+          gPreview,
+        );
+        el(
+          "line",
+          {
+            x1: x - tk,
+            y1: y - off + tk,
+            x2: x + tk,
+            y2: y - off - tk,
+            class: dl,
+          },
+          gPreview,
+        );
+        el(
+          "line",
+          {
+            x1: x + w - tk,
+            y1: y - off + tk,
+            x2: x + w + tk,
+            y2: y - off - tk,
+            class: dl,
+          },
+          gPreview,
+        );
+        el(
+          "line",
+          { x1: x - off, y1: y, x2: x - off, y2: y + h, class: dl },
+          gPreview,
+        );
+        el(
+          "line",
+          {
+            x1: x - off - tk,
+            y1: y + tk,
+            x2: x - off + tk,
+            y2: y - tk,
+            class: dl,
+          },
+          gPreview,
+        );
+        el(
+          "line",
+          {
+            x1: x - off - tk,
+            y1: y + h + tk,
+            x2: x - off + tk,
+            y2: y + h - tk,
+            class: dl,
+          },
+          gPreview,
+        );
+      }
+      function clearPreview() {
+        gPreview.textContent = "";
+      }
+      function showDim(clientX, clientY, R, cls, touch) {
+        const w = R.c1 - R.c0 + 1,
+          h = R.r1 - R.r0 + 1;
+        dimTxt.textContent = `${w} × ${h} = ${w * h}`;
+        dim.hidden = false;
+        dim.className = cls;
+        const dw = dim.offsetWidth;
+        dim.style.left =
+          clamp(clientX + (touch ? -dw / 2 : 14), 4, innerWidth - dw - 4) +
+          "px";
+        dim.style.top = Math.max(4, clientY - (touch ? 74 : 32)) + "px";
+      }
+      function hideDim() {
+        dim.hidden = true;
+        dim.className = "";
+      }
+      function flashBadDim() {
+        dim.classList.add("bad", "shake");
+        setTimeout(() => {
+          hideDim();
+          clearPreview();
+        }, 300);
+      }
+      function renderAll() {
+        renderRects();
+        renderClues();
+        renderHint();
+        renderCursor();
+        updateTB();
+        updateActions();
+      }
+      function updateActions() {
+        $("#btnUndo").disabled = !S.hist.length || S.solved;
+        $("#btnRedo").disabled = !S.fut.length || S.solved;
+      }
+      let statusT = 0;
+      function flashStatus(msg, cls) {
+        tb.status.textContent = msg;
+        tb.status.className = cls || "";
+        clearTimeout(statusT);
+        statusT = setTimeout(updateTB, 3000);
+      }
+      function updateTB() {
+        if (!P) return;
+        tb.seed.textContent = P.daily
+          ? `REV ${dailyDateStr(P.daily)}`
+          : `S-${P.seed.toString(16).padStart(8, "0")}`;
+        tb.size.textContent = `${P.N} × ${P.N}`;
+        tb.diff.textContent = P.daily ? "DAILY" : P.cls.toUpperCase();
+        tb.date.textContent = P.daily
+          ? dailyDateStr(P.daily)
+          : new Date().toISOString().slice(0, 10);
+        tb.time.textContent = fmtTime(S.elapsed);
+        tb.rev.textContent = S.hints;
+        if (S.solved) {
+          tb.status.textContent = "APPROVED — ALL PLOTS VERIFIED";
+          tb.status.className = "win";
+        } else if (S.paused) {
+          tb.status.textContent = "DRAWING FILED — TIMER HELD";
+          tb.status.className = "";
+        } else {
+          let cov = 0;
+          for (const R of S.rects) cov += areaOf(R);
+          tb.status.textContent = `${cov} / ${P.N * P.N} CELLS PLOTTED`;
+          tb.status.className = "";
+        }
+      }
+      function stampShow() {
+        stampTime.textContent = `t = ${fmtTime(S.elapsed)}${S.hints ? ` · ${S.hints} hint${S.hints > 1 ? "s" : ""}` : ""}`;
+        stamp.hidden = false;
+      }
+      /* ---------------- game logic ---------------- */
+      function pushHist() {
+        S.hist.push(JSON.stringify(S.rects));
+        S.fut.length = 0;
+        S.hintStage = 0;
+        S.hintClue = -1;
+        checkArmed = false;
+        S.flagged = null;
+      }
+      function undo() {
+        if (!S.hist.length || S.solved) return;
+        S.fut.push(JSON.stringify(S.rects));
+        S.rects = JSON.parse(S.hist.pop());
+        S.sel = -1;
+        S.hintStage = 0;
+        S.hintClue = -1;
+        checkArmed = false;
+        S.flagged = null;
+        renderAll();
+        saveGame();
+      }
+      function redo() {
+        if (!S.fut.length || S.solved) return;
+        S.hist.push(JSON.stringify(S.rects));
+        S.rects = JSON.parse(S.fut.pop());
+        S.sel = -1;
+        S.hintStage = 0;
+        S.hintClue = -1;
+        checkArmed = false;
+        S.flagged = null;
+        renderAll();
+        saveGame();
+      }
+      function commitRect(R) {
+        const a = analyzeRect(R, -1);
+        if (a.illegal) {
+          flashBadDim();
+          renderAll();
+          return false;
+        }
+        pushHist();
+        const id = S.nextId++;
+        S.rects.push({ id, r0: R.r0, c0: R.c0, r1: R.r1, c1: R.c1 });
+        S.sel = -1;
+        S.lastAdded = id;
+        clearPreview();
+        hideDim();
+        renderAll();
+        saveGame();
+        checkWin();
+        return true;
+      }
+      function deleteRect(idx) {
+        if (idx < 0 || idx >= S.rects.length || S.solved) return;
+        pushHist();
+        const gone = S.rects.splice(idx, 1)[0];
+        if (S.sel === gone.id) S.sel = -1;
+        renderAll();
+        saveGame();
+      }
+      function deleteById(id) {
+        deleteRect(S.rects.findIndex((R) => R.id === id));
+      }
+      function rectIndexAt(cell) {
+        return S.rects.findIndex(
+          (R) =>
+            cell.r >= R.r0 &&
+            cell.r <= R.r1 &&
+            cell.c >= R.c0 &&
+            cell.c <= R.c1,
+        );
+      }
+      function checkWin() {
+        if (S.solved) return;
+        const N = P.N,
+          covered = new Uint8Array(N * N);
+        for (const R of S.rects)
+          for (let r = R.r0; r <= R.r1; r++)
+            for (let c = R.c0; c <= R.c1; c++) covered[r * N + c] = 1;
+        for (let x = 0; x < N * N; x++) if (!covered[x]) return;
+        for (const R of S.rects) {
+          const a = analyzeRect(R, R.id);
+          if (!(a.clues.length === 1 && a.match)) return;
+        }
+        win();
+      }
+      function win() {
+        S.solved = true;
+        S.running = false;
+        S.paused = false;
+        S.sel = -1;
+        S.hintStage = 0;
+        S.hintClue = -1;
+        checkArmed = false;
+        S.flagged = null;
+        pauseOv.hidden = true;
+        document.body.classList.remove("paused");
+        recordWin();
+        stampShow();
+        clearPreview();
+        hideDim();
+        renderAll();
+        saveGame();
+      }
+      function recordWin() {
+        const key = `${P.N}×${P.N} ${P.daily ? "DAILY" : P.cls.toUpperCase()}`;
+        const e =
+          stats.list[key] || (stats.list[key] = { n: 0, sum: 0, best: null });
+        e.n++;
+        e.sum += S.elapsed;
+        if (e.best == null || S.elapsed < e.best) e.best = S.elapsed;
+        if (P.daily) {
+          const st = stats.streak;
+          if (st.last !== P.daily) {
+            st.count = st.last === prevDayKey(P.daily) ? st.count + 1 : 1;
+            st.last = P.daily;
+          }
+        }
+        writeJSON(K.stats, stats);
+      }
+
+      /* ---------------- hints ---------------- */
+      /* 1: highlight a clue with a forced move · 2: dashed pencil guide · 3: place it */
+      function pickHintClue() {
+        const unsat = [];
+        for (let i = 0; i < P.clues.length; i++) {
+          const R = P.solution[i];
+          if (!S.rects.some((o) => rectEq(o, R))) unsat.push(i);
+        }
+        if (!unsat.length) return -1;
+        let best = -1,
+          bcnt = Infinity;
+        for (const i of unsat) {
+          const q = P.clues[i];
+          let cnt = 0;
+          for (let hgt = 1; hgt <= Math.min(P.N, q.n); hgt++) {
+            if (q.n % hgt) continue;
+            const wid = q.n / hgt;
+            if (wid > P.N) continue;
+            for (
+              let r0 = Math.max(0, q.r - hgt + 1);
+              r0 <= Math.min(q.r, P.N - hgt);
+              r0++
+            )
+              for (
+                let c0 = Math.max(0, q.c - wid + 1);
+                c0 <= Math.min(q.c, P.N - wid);
+                c0++
+              ) {
+                const R = { r0, c0, r1: r0 + hgt - 1, c1: c0 + wid - 1 };
+                if (
+                  P.clues.some(
+                    (o) =>
+                      o !== q &&
+                      o.r >= R.r0 &&
+                      o.r <= R.r1 &&
+                      o.c >= R.c0 &&
+                      o.c <= R.c1,
+                  )
+                )
+                  continue;
+                if (S.rects.some((o) => intersects(o, R))) continue;
+                cnt++;
+              }
+          }
+          if (cnt > 0 && cnt < bcnt) {
+            bcnt = cnt;
+            best = i;
+            if (cnt === 1) break;
+          }
+        }
+        return best >= 0 ? best : unsat[0];
+      }
+      function doHint() {
+        if (!P || S.solved || S.paused) return;
+        if (
+          S.hintClue >= 0 &&
+          S.rects.some((o) => rectEq(o, P.solution[S.hintClue]))
+        ) {
+          S.hintStage = 0;
+          S.hintClue = -1;
+        }
+        S.hints++;
+        if (S.hintStage === 0) {
+          S.hintClue = pickHintClue();
+          if (S.hintClue < 0) {
+            S.hints--;
+            return;
+          }
+          S.hintStage = 1;
+        } else if (S.hintStage === 1) {
+          S.hintStage = 2;
+        } else {
+          const idx = S.hintClue,
+            R = P.solution[idx];
+          pushHist();
+          S.rects = S.rects.filter((o) => !intersects(o, R));
+          S.rects.push({
+            id: S.nextId++,
+            r0: R.r0,
+            c0: R.c0,
+            r1: R.r1,
+            c1: R.c1,
+          });
+          S.lastAdded = S.rects[S.rects.length - 1].id;
+          S.sel = -1;
+          S.hintStage = 0;
+          S.hintClue = -1;
+          renderAll();
+          saveGame();
+          checkWin();
+          return;
+        }
+        renderAll();
+        saveGame();
+      }
+
+      /* ---------------- check (right-track verdict) ---------------- */
+      /* press 1: verdict only · press 2: mark the wrong plots (counts as a hint) */
+      let checkArmed = false,
+        checkNoteT = 0,
+        flagT = 0;
+      function doCheck() {
+        if (!P || S.solved || S.paused) return;
+        const note = $("#checkNote");
+        const setNote = (t) => {
+          note.textContent = t;
+          clearTimeout(checkNoteT);
+          checkNoteT = setTimeout(() => {
+            note.textContent = "";
+          }, 2400);
+        };
+        if (!S.rects.length) {
+          setNote("· EMPTY");
+          flashStatus("NOTHING PLOTTED YET");
+          return;
+        }
+        const wrong = S.rects.filter(
+          (R) => !P.solution.some((s) => rectEq(s, R)),
+        );
+        if (!wrong.length) {
+          checkArmed = false;
+          setNote("· CLEAR");
+          flashStatus(
+            `ON THE RIGHT TRACK — ${S.rects.length} PLOT${S.rects.length > 1 ? "S" : ""} VERIFIED`,
+            "win",
+          );
+          return;
+        }
+        if (!checkArmed) {
+          checkArmed = true;
+          setNote(`· ${wrong.length} SUSPECT`);
+          flashStatus(
+            `${wrong.length} PLOT${wrong.length > 1 ? "S LOOK" : " LOOKS"} WRONG — CHECK AGAIN TO MARK`,
+          );
+          return;
+        }
+        checkArmed = false;
+        S.hints++;
+        S.flagged = new Set(wrong.map((R) => R.id));
+        renderAll();
+        saveGame();
+        setNote("· MARKED");
+        flashStatus(
+          `${wrong.length} WRONG PLOT${wrong.length > 1 ? "S" : ""} MARKED — LOGGED AS HINT`,
+        );
+        clearTimeout(flagT);
+        flagT = setTimeout(() => {
+          S.flagged = null;
+          renderRects();
+        }, 3200);
+      }
+
+      /* ---------------- timer ---------------- */
+      let lastTick = performance.now(),
+        saveCounter = 0;
+      setInterval(() => {
+        const now = performance.now();
+        if (S.running && !S.paused && !document.hidden) {
+          S.elapsed += now - lastTick;
+          tb.time.textContent = fmtTime(S.elapsed);
+          if (++saveCounter >= 10) {
+            saveCounter = 0;
+            saveGame();
+          }
+        }
+        lastTick = now;
+      }, 500);
+      function togglePause() {
+        if (!P || S.solved) return;
+        S.paused = !S.paused;
+        pauseOv.hidden = !S.paused;
+        document.body.classList.toggle("paused", S.paused);
+        $("#pauseLbl").textContent = S.paused ? "Resume" : "Pause";
+        $("#btnPause").setAttribute(
+          "aria-label",
+          S.paused ? "Resume timer" : "Pause timer",
+        );
+        updateTB();
+      }
+
+      /* ---------------- puzzle lifecycle ---------------- */
+      function startPuzzle(pz, rest) {
+        P = pz;
+        S.rects = rest ? rest.rects : [];
+        S.nextId = rest ? rest.nextId : 1;
+        S.solved = rest ? !!rest.solved : false;
+        S.elapsed = rest ? rest.elapsed : 0;
+        S.hints = rest ? rest.hints : 0;
+        S.hist = [];
+        S.fut = [];
+        S.sel = -1;
+        S.lastAdded = 0;
+        S.hintStage = 0;
+        S.hintClue = -1;
+        S.paused = false;
+        checkArmed = false;
+        S.flagged = null;
+        pauseOv.hidden = true;
+        document.body.classList.remove("paused");
+        $("#pauseLbl").textContent = "Pause";
+        stamp.hidden = !S.solved;
+        history.replaceState(null, "", "#" + puzzleKey(P));
+        setupBoard();
+        if (S.solved) stampShow();
+        renderAll();
+        S.running = !S.solved;
+        lastTick = performance.now();
+        saveGame();
+        closePanels();
+      }
+      function newPuzzle(N, diff, seed) {
+        tb.status.textContent = "DRAFTING…";
+        setTimeout(() => {
+          startPuzzle(generatePuzzle(N, diff, seed >>> 0));
+        }, 20);
+      }
+      /* ---------------- pointer interaction ---------------- */
+      const ptrs = new Map();
+      let mode = null,
+        drawAnchor = null,
+        previewRect = null,
+        resizeOp = null,
+        tapInfo = null,
+        lpTimer = 0;
+      const svgPt = () => svg.createSVGPoint();
+      function boardPoint(e) {
+        const pt = svgPt();
+        pt.x = e.clientX;
+        pt.y = e.clientY;
+        const m = gTrans.getScreenCTM();
+        return m ? pt.matrixTransform(m.inverse()) : null;
+      }
+      function cellAt(e) {
+        const p = boardPoint(e);
+        if (!p) return null;
+        const c = Math.floor(p.x / CELL),
+          r = Math.floor(p.y / CELL);
+        if (r < 0 || c < 0 || r >= P.N || c >= P.N) return null;
+        return { r, c };
+      }
+      function cellClampAt(e) {
+        const p = boardPoint(e);
+        if (!p) return null;
+        return {
+          r: clamp(Math.floor(p.y / CELL), 0, P.N - 1),
+          c: clamp(Math.floor(p.x / CELL), 0, P.N - 1),
+        };
+      }
+      function edgeAt(e, R) {
+        const p = boardPoint(e);
+        if (!p) return null;
+        const T = CELL * 0.3;
+        const x0 = R.c0 * CELL,
+          x1 = (R.c1 + 1) * CELL,
+          y0 = R.r0 * CELL,
+          y1 = (R.r1 + 1) * CELL;
+        if (p.x < x0 - T || p.x > x1 + T || p.y < y0 - T || p.y > y1 + T)
+          return null;
+        const eg = {
+          l: Math.abs(p.x - x0) < T,
+          r: Math.abs(p.x - x1) < T,
+          t: Math.abs(p.y - y0) < T,
+          b: Math.abs(p.y - y1) < T,
+        };
+        return eg.l || eg.r || eg.t || eg.b ? eg : null;
+      }
+      function previewClass(a) {
+        return a.illegal ? "bad" : a.match ? "ok" : "";
+      }
+      function updateDraw(e) {
+        const cell = cellClampAt(e);
+        if (!cell) return;
+        previewRect = {
+          r0: Math.min(drawAnchor.r, cell.r),
+          c0: Math.min(drawAnchor.c, cell.c),
+          r1: Math.max(drawAnchor.r, cell.r),
+          c1: Math.max(drawAnchor.c, cell.c),
+        };
+        const a = analyzeRect(previewRect, -1),
+          cls = previewClass(a);
+        renderPreview(previewRect, cls);
+        showDim(
+          e.clientX,
+          e.clientY,
+          previewRect,
+          cls,
+          e.pointerType === "touch",
+        );
+      }
+      function updateResize(e) {
+        const cell = cellClampAt(e);
+        if (!cell) return;
+        const R = {
+          r0: resizeOp.orig.r0,
+          c0: resizeOp.orig.c0,
+          r1: resizeOp.orig.r1,
+          c1: resizeOp.orig.c1,
+        };
+        if (resizeOp.edges.l) R.c0 = Math.min(cell.c, R.c1);
+        if (resizeOp.edges.r) R.c1 = Math.max(cell.c, R.c0);
+        if (resizeOp.edges.t) R.r0 = Math.min(cell.r, R.r1);
+        if (resizeOp.edges.b) R.r1 = Math.max(cell.r, R.r0);
+        resizeOp.cur = R;
+        const a = analyzeRect(R, resizeOp.id),
+          cls = previewClass(a);
+        renderPreview(R, cls);
+        showDim(e.clientX, e.clientY, R, cls, e.pointerType === "touch");
+      }
+      svg.addEventListener("pointerdown", (e) => {
+        svg.focus({ preventScroll: true });
+        try {
+          svg.setPointerCapture(e.pointerId);
+        } catch (err) {}
+        ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        clearTimeout(lpTimer);
+        if (ptrs.size > 1) {
+          // extra finger cancels the gesture in progress
+          mode = null;
+          drawAnchor = null;
+          previewRect = null;
+          resizeOp = null;
+          clearPreview();
+          hideDim();
+          return;
+        }
+        if (S.paused) return;
+        const delEl =
+          e.target.getAttribute && e.target.getAttribute("data-del");
+        if (delEl != null && delEl !== "") {
+          deleteById(+delEl);
+          mode = null;
+          return;
+        }
+        const cell = cellAt(e);
+        if (!cell) {
+          mode = null;
+          return;
+        }
+        if (S.solved) {
+          mode = null;
+          return;
+        }
+        const ri = rectIndexAt(cell);
+        if (e.button === 2) {
+          if (ri >= 0) deleteRect(ri);
+          mode = null;
+          return;
+        }
+        if (ri >= 0) {
+          const R = S.rects[ri];
+          if (S.sel === R.id) {
+            const eg = edgeAt(e, R);
+            if (eg) {
+              mode = "resize";
+              resizeOp = { id: R.id, orig: R, edges: eg, cur: null };
+              return;
+            }
+          }
+          mode = "tap";
+          tapInfo = { ri, already: S.sel === R.id, x: e.clientX, y: e.clientY };
+          if (e.pointerType === "touch") {
+            lpTimer = setTimeout(() => {
+              if (mode === "tap") {
+                deleteRect(tapInfo.ri);
+                mode = null;
+              }
+            }, 550);
+          }
+        } else {
+          mode = "draw";
+          drawAnchor = cell;
+          tapInfo = { x: e.clientX, y: e.clientY, moved: false };
+          updateDraw(e);
+        }
+      });
+      svg.addEventListener("pointermove", (e) => {
+        if (!ptrs.has(e.pointerId)) return;
+        ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (mode === "tap") {
+          if (Math.hypot(e.clientX - tapInfo.x, e.clientY - tapInfo.y) > 8) {
+            clearTimeout(lpTimer);
+            mode = null;
+          }
+          return;
+        }
+        if (mode === "draw") {
+          if (Math.hypot(e.clientX - tapInfo.x, e.clientY - tapInfo.y) > 6)
+            tapInfo.moved = true;
+          updateDraw(e);
+          return;
+        }
+        if (mode === "resize") {
+          updateResize(e);
+          return;
+        }
+      });
+      function pointerEnd(e) {
+        ptrs.delete(e.pointerId);
+        clearTimeout(lpTimer);
+        const m = mode;
+        mode = null;
+        if (m === "tap" && tapInfo) {
+          S.sel = tapInfo.already
+            ? -1
+            : S.rects[tapInfo.ri]
+              ? S.rects[tapInfo.ri].id
+              : -1;
+          renderAll();
+          return;
+        }
+        if (m === "draw" && previewRect) {
+          const R = previewRect;
+          previewRect = null;
+          drawAnchor = null;
+          const oneCellClick = !tapInfo.moved && areaOf(R) === 1;
+          const hasUnitClue = P.clues.some(
+            (q) => q.r === R.r0 && q.c === R.c0 && q.n === 1,
+          );
+          if (oneCellClick && !hasUnitClue) {
+            // simple click on an empty cell: deselect, don't drop a 1×1 plot
+            S.sel = -1;
+            clearPreview();
+            hideDim();
+            renderAll();
+            return;
+          }
+          const a = analyzeRect(R, -1);
+          if (a.illegal) {
+            flashBadDim();
+            return;
+          }
+          commitRect(R);
+          return;
+        }
+        if (m === "resize" && resizeOp) {
+          const op = resizeOp;
+          resizeOp = null;
+          clearPreview();
+          hideDim();
+          if (!op.cur || rectEq(op.cur, op.orig)) {
+            renderAll();
+            return;
+          }
+          const a = analyzeRect(op.cur, op.id);
+          if (a.illegal) {
+            flashBadDim();
+            renderAll();
+            return;
+          }
+          pushHist();
+          const idx = S.rects.findIndex((r) => r.id === op.id);
+          S.rects[idx] = {
+            id: op.id,
+            r0: op.cur.r0,
+            c0: op.cur.c0,
+            r1: op.cur.r1,
+            c1: op.cur.c1,
+          };
+          renderAll();
+          saveGame();
+          checkWin();
+          return;
+        }
+        clearPreview();
+        hideDim();
+      }
+      svg.addEventListener("pointerup", pointerEnd);
+      svg.addEventListener("pointercancel", (e) => {
+        ptrs.delete(e.pointerId);
+        clearTimeout(lpTimer);
+        mode = null;
+        previewRect = null;
+        drawAnchor = null;
+        resizeOp = null;
+        clearPreview();
+        hideDim();
+      });
+      svg.addEventListener("contextmenu", (e) => e.preventDefault());
+      pauseOv.addEventListener("click", togglePause);
+
+      /* ---------------- keyboard ---------------- */
+      function kbPreview() {
+        if (!kb.anchor) return null;
+        return {
+          r0: Math.min(kb.anchor.r, kb.r),
+          c0: Math.min(kb.anchor.c, kb.c),
+          r1: Math.max(kb.anchor.r, kb.r),
+          c1: Math.max(kb.anchor.c, kb.c),
+        };
+      }
+      function kbRender() {
+        renderCursor();
+        const R = kbPreview();
+        if (R) {
+          const a = analyzeRect(R, -1),
+            cls = previewClass(a);
+          renderPreview(R, cls);
+          const m = gTrans.getScreenCTM();
+          if (m) {
+            const pt = svgPt();
+            pt.x = (R.c1 + 1) * CELL;
+            pt.y = R.r0 * CELL;
+            const sp = pt.matrixTransform(m);
+            showDim(sp.x, sp.y, R, cls, false);
+          }
+        } else {
+          clearPreview();
+          hideDim();
+        }
+      }
+      document.addEventListener("keydown", (e) => {
+        const inField = /^(INPUT|TEXTAREA|SELECT)$/.test(
+          document.activeElement && document.activeElement.tagName,
+        );
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "y") {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (e.key === "Escape") {
+          closePanels();
+          kb.anchor = null;
+          S.sel = -1;
+          clearPreview();
+          hideDim();
+          renderAll();
+          return;
+        }
+        if (inField) return;
+        if (S.paused) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            togglePause();
+          }
+          return;
+        }
+        if (!P || S.solved) return;
+        const mv = (dr, dc) => {
+          e.preventDefault();
+          kb.on = true;
+          kb.r = clamp(kb.r + dr, 0, P.N - 1);
+          kb.c = clamp(kb.c + dc, 0, P.N - 1);
+          kbRender();
+        };
+        switch (e.key) {
+          case "ArrowUp":
+            mv(-1, 0);
+            break;
+          case "ArrowDown":
+            mv(1, 0);
+            break;
+          case "ArrowLeft":
+            mv(0, -1);
+            break;
+          case "ArrowRight":
+            mv(0, 1);
+            break;
+          case "Enter": {
+            e.preventDefault();
+            kb.on = true;
+            if (!kb.anchor) {
+              kb.anchor = { r: kb.r, c: kb.c };
+              kbRender();
+            } else {
+              const R = kbPreview();
+              kb.anchor = null;
+              if (commitRect(R)) kbRender();
+              else kbRender();
+            }
+            break;
+          }
+          case "Delete":
+          case "Backspace": {
+            e.preventDefault();
+            if (S.sel >= 0) {
+              deleteById(S.sel);
+              break;
+            }
+            const ri = rectIndexAt({ r: kb.r, c: kb.c });
+            if (ri >= 0) deleteRect(ri);
+            break;
+          }
+          case "h":
+          case "H":
+            doHint();
+            break;
+          case "c":
+          case "C":
+            doCheck();
+            break;
+          case "p":
+          case "P":
+            togglePause();
+            break;
+        }
+      });
+
+      /* ---------------- panels & buttons ---------------- */
+      const panels = [
+        "#panelNew",
+        "#panelStats",
+        "#panelHelp",
+        "#panelConfirm",
+      ].map((s) => $(s));
+      function closePanels() {
+        panels.forEach((p) => (p.hidden = true));
+      }
+      function togglePanel(p) {
+        const open = p.hidden;
+        closePanels();
+        if (open && matchMedia("(min-width:761px)").matches) {
+          // anchor just below the title block
+          const r = $("#titleblock").getBoundingClientRect();
+          p.style.top = Math.round(r.bottom + 10) + "px";
+          p.style.maxHeight = `calc(100vh - ${Math.round(r.bottom + 30)}px)`;
+        } else {
+          p.style.top = "";
+          p.style.maxHeight = "";
+        }
+        p.hidden = !open;
+      }
+      /* confirm before discarding a drawing that has plots on it */
+      let confirmAction = null;
+      function confirmDiscard(fn) {
+        if (!S.rects.length || S.solved) {
+          fn();
+          return;
+        }
+        confirmAction = fn;
+        $("#confirmMsg").textContent =
+          `${S.rects.length} plot${S.rects.length > 1 ? "s" : ""} drafted on the current survey will be lost. Discard and start a new drawing?`;
+        togglePanel($("#panelConfirm"));
+      }
+      $("#btnConfirmYes").addEventListener("click", () => {
+        closePanels();
+        const fn = confirmAction;
+        confirmAction = null;
+        if (fn) fn();
+      });
+      $("#btnConfirmNo").addEventListener("click", () => {
+        confirmAction = null;
+        closePanels();
+      });
+      document
+        .querySelectorAll("[data-close]")
+        .forEach((b) => b.addEventListener("click", closePanels));
+      let pick = { N: 10, diff: "medium" };
+      function syncOpts() {
+        document
+          .querySelectorAll("#optSize .opt")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(+b.dataset.v === pick.N)),
+          );
+        document
+          .querySelectorAll("#optDiff .opt")
+          .forEach((b) =>
+            b.setAttribute("aria-pressed", String(b.dataset.v === pick.diff)),
+          );
+      }
+      $("#optSize").addEventListener("click", (e) => {
+        const b = e.target.closest(".opt");
+        if (!b) return;
+        pick.N = +b.dataset.v;
+        syncOpts();
+      });
+      $("#optDiff").addEventListener("click", (e) => {
+        const b = e.target.closest(".opt");
+        if (!b) return;
+        pick.diff = b.dataset.v;
+        syncOpts();
+      });
+      $("#btnNew").addEventListener("click", () => {
+        if (P && !P.daily) {
+          pick.N = P.N;
+          pick.diff = P.diff;
+        }
+        syncOpts();
+        togglePanel($("#panelNew"));
+      });
+      $("#btnDraft").addEventListener("click", () => {
+        const raw = $("#seedIn").value.trim();
+        let seed;
+        if (!raw) seed = (Math.random() * 0xffffffff) >>> 0;
+        else if (/^\d+$/.test(raw)) seed = +raw >>> 0;
+        else seed = hashStr(raw);
+        confirmDiscard(() => {
+          $("#seedIn").value = "";
+          closePanels();
+          newPuzzle(pick.N, pick.diff, seed);
+        });
+      });
+      $("#btnDaily").addEventListener("click", () => {
+        const t = todayKey();
+        if (P && P.daily === t) {
+          closePanels();
+          return;
+        }
+        confirmDiscard(() => {
+          closePanels();
+          tb.status.textContent = "DRAFTING…";
+          setTimeout(() => startPuzzle(makeDaily(t)), 20);
+        });
+      });
+      $("#btnCheck").addEventListener("click", doCheck);
+      $("#btnHint").addEventListener("click", doHint);
+      $("#btnUndo").addEventListener("click", undo);
+      $("#btnRedo").addEventListener("click", redo);
+      $("#btnPause").addEventListener("click", togglePause);
+      $("#btnLink").addEventListener("click", () => {
+        const url = location.origin + location.pathname + "#" + puzzleKey(P);
+        const n = $("#copyNote");
+        n.textContent = "· INKED";
+        setTimeout(() => {
+          n.textContent = "";
+        }, 1600);
+        if (navigator.clipboard && navigator.clipboard.writeText)
+          navigator.clipboard.writeText(url).catch(() => {});
+        else {
+          const ta = document.createElement("textarea");
+          ta.value = url;
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand("copy");
+          } catch (err) {}
+          ta.remove();
+        }
+      });
+      $("#btnStats").addEventListener("click", () => {
+        renderStats();
+        togglePanel($("#panelStats"));
+      });
+      $("#btnHelp").addEventListener("click", () =>
+        togglePanel($("#panelHelp")),
+      );
+      function renderStats() {
+        const st = stats.streak;
+        $("#streakLine").innerHTML = st.count
+          ? `DAILY STREAK <b>${st.count}</b> · LAST ${dailyDateStr(st.last)}`
+          : "DAILY STREAK — · NO FILINGS YET";
+        const keys = Object.keys(stats.list).sort();
+        const wrap = $("#statsWrap");
+        if (!keys.length) {
+          wrap.innerHTML =
+            '<div class="empty">REGISTER EMPTY — NO DRAWINGS APPROVED</div>';
+          return;
+        }
+        let rows = "";
+        for (const k of keys) {
+          const e = stats.list[k];
+          rows += `<tr><td>${k}</td><td>${e.n}</td><td>${fmtTime(e.best)}</td><td>${fmtTime(e.sum / e.n)}</td></tr>`;
+        }
+        wrap.innerHTML = `<table id="statsTbl"><thead><tr><th>Drawing</th><th>Appr.</th><th>Best</th><th>Avg</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+
+      /* ---------------- boot ---------------- */
+      window.addEventListener("beforeunload", saveGame);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) saveGame();
+      });
+      window.addEventListener("hashchange", () => {
+        const h = parseHash(location.hash);
+        if (!h || (P && puzzleKey(P) === h.key)) return;
+        tb.status.textContent = "DRAFTING…";
+        setTimeout(() => {
+          startPuzzle(
+            h.daily ? makeDaily(h.daily) : generatePuzzle(h.N, h.diff, h.seed),
+          );
+        }, 20);
+      });
+      (function boot() {
+        const saved = readJSON(K.game);
+        const h = parseHash(location.hash);
+        if (h && saved && saved.p && puzzleKey(saved.p) === h.key)
+          startPuzzle(saved.p, saved);
+        else if (h)
+          startPuzzle(
+            h.daily ? makeDaily(h.daily) : generatePuzzle(h.N, h.diff, h.seed),
+          );
+        else if (saved && saved.p) startPuzzle(saved.p, saved);
+        else
+          startPuzzle(
+            generatePuzzle(7, "medium", (Math.random() * 0xffffffff) >>> 0),
+          );
+      })();
+    </script>
+  </body>
+</html>
